@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI Task Manager — Swings (데모 v0.1)</title>
+<style>
+  :root {
+    /* Notion-like light palette */
+    --bg: #ffffff; --panel: #f7f7f5; --panel-2: #fbfbfa;
+    --line: #e9e9e7; --line-strong: #dfdfdc;
+    --text: #37352f; --muted: #787774; --faint: #9b9a97;
+    --accent: #2383e2; --warn: #d9730d;
+    /* Notion tag pills (soft bg + readable text) */
+    --hi-bg: #ffe2dd; --hi-fg: #b5311f;
+    --mid-bg: #fbecc9; --mid-fg: #9d6c1f;
+    --lo-bg:  #dbeddb; --lo-fg:  #3d7a4b;
+    --role-bg: #e7f3f8; --role-fg: #2b6c8f;
+    --dep-bg: #f0e9f7; --dep-fg: #6940a5;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.6 "Inter", system-ui, -apple-system, "Apple SD Gothic Neo", sans-serif;
+    background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
+  header { padding: 22px 28px; border-bottom: 1px solid var(--line); }
+  header h1 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; }
+  header p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+  main { display: grid; grid-template-columns: 400px 1fr; gap: 0; height: calc(100vh - 74px); }
+  .input-pane { border-right: 1px solid var(--line); padding: 22px; display: flex;
+    flex-direction: column; gap: 14px; overflow-y: auto; background: var(--panel-2); }
+  label { display: block; font-size: 12px; color: var(--text); margin-bottom: 5px; font-weight: 600; }
+  label .hint { font-weight: 400; color: var(--faint); }
+  textarea, input[type=text] { width: 100%; background: #fff; color: var(--text);
+    border: 1px solid var(--line-strong); border-radius: 6px; padding: 10px 12px; font: inherit;
+    transition: border-color .15s, box-shadow .15s; }
+  textarea::placeholder, input::placeholder { color: var(--faint); }
+  textarea:focus, input[type=text]:focus { outline: none; border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(35,131,226,.14); }
+  textarea#features { min-height: 170px; resize: vertical; }
+  textarea#overview, textarea#scope, textarea#goal { min-height: 56px; resize: vertical; }
+  .field { flex-shrink: 0; }
+  .field.grow { flex: 1; display: flex; flex-direction: column; }
+  .field.grow textarea { flex: 1; }
+  button { padding: 10px 16px; background: var(--accent); color: #fff;
+    border: none; border-radius: 6px; font-weight: 600; cursor: pointer;
+    transition: background .15s; }
+  button:hover:not(:disabled) { background: #1a6fc4; }
+  button:disabled { opacity: .5; cursor: default; }
+  .output-pane { padding: 24px 28px; overflow-y: auto; background: var(--bg); }
+  .empty { color: var(--faint); }
+  .ctx-summary { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: 12px 16px; margin-bottom: 18px; font-size: 12px; color: var(--muted); line-height: 1.8; }
+  .ctx-summary b { color: var(--text); font-weight: 600; }
+  .ctx-summary .miss { color: var(--warn); }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 10px;
+    padding: 18px 20px; margin-bottom: 14px;
+    box-shadow: 0 1px 2px rgba(15,15,15,.04); }
+  .card h3 { margin: 0 0 6px; font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+  .tag { font-size: 12px; padding: 2px 9px; border-radius: 4px; background: #f1f1ef; color: var(--muted);
+    font-weight: 500; }
+  .tag.role { background: var(--role-bg); color: var(--role-fg); }
+  .tag.dep { background: var(--dep-bg); color: var(--dep-fg); }
+  .tag.prio { font-weight: 700; }
+  .tag.prio.High { background: var(--hi-bg); color: var(--hi-fg); }
+  .tag.prio.Med  { background: var(--mid-bg); color: var(--mid-fg); }
+  .tag.prio.Low  { background: var(--lo-bg); color: var(--lo-fg); }
+  .prio-why { font-size: 12px; color: var(--muted); margin: 2px 0 8px; }
+  .guide { margin: 10px 0; }
+  .guide b { color: var(--text); font-weight: 600; font-size: 12px; }
+  .guide ul { margin: 3px 0 10px; padding-left: 18px; color: var(--muted); }
+  .human { border-left: 3px solid var(--warn); background: #fbf3ea; border-radius: 6px;
+    padding: 10px 14px; margin-top: 10px; }
+  .human .q { font-weight: 600; color: #b5610a; }
+  .human .meta { font-size: 12px; color: var(--muted); }
+  code { background: var(--panel); padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AI Task Manager</h1>
+  <p>기획서(자연어) + 프로젝트 컨텍스트 → 실행 티켓 분해 · <b>우선순위</b> · 기술스택 · 담당자 가이드 · <b>사람 소통 필요 지점</b> · 데모 v0.1 (규칙기반)</p>
+</header>
+
+<main>
+  <section class="input-pane">
+    <!-- ▼ 기획서 — 3덩어리로 분류 입력 -->
+    <div class="field grow">
+      <label>핵심 기능 (MVP) <span class="hint">(필수 · 한 줄/문단 = 티켓)</span></label>
+      <textarea id="features" placeholder="기능 하나당 한 줄 또는 한 문단…&#10;예)&#10;회원가입 API&#10;&#10;로그인 UI&#10;&#10;배포 설정"></textarea>
+    </div>
+    <div class="field">
+      <label>개요 & 문제 <span class="hint">(한 줄 정의 · 풀려는 문제 · 타깃 사용자)</span></label>
+      <textarea id="overview" placeholder="예: 주니어가 기획서만 넣으면 실행 티켓으로 분해해주는 도구. 시니어 리드 없이 일하는 주니어 대상."></textarea>
+    </div>
+    <div class="field">
+      <label>제약 & 범위 밖 <span class="hint">(비기능·제약 · 안 만드는 것)</span></label>
+      <textarea id="scope" placeholder="예: 단일 HTML·무배포 유지 / 다중유저·칸반·로그인은 이번 범위 밖"></textarea>
+    </div>
+
+    <!-- ▼ 분해·우선순위 판단을 돕는 컨텍스트 항목 (기획서와 별도) -->
+    <div class="field">
+      <label>마감일 / 일정 <span class="hint">(우선순위의 '긴급도' 축)</span></label>
+      <input type="text" id="deadline" placeholder="예: 2026-08-15 출시, MVP는 7/31" />
+    </div>
+    <div class="field">
+      <label>가용 인력 / 역할 <span class="hint">(담당자 배정 · 병렬화 근거)</span></label>
+      <input type="text" id="team" placeholder="예: FE 1, BE 1, 디자인 0.5 (혼자면 '1인')" />
+    </div>
+    <div class="field">
+      <label>기존 / 필수 기술스택 <span class="hint">(스택 추천 · 분해 방향 제약)</span></label>
+      <input type="text" id="stack" placeholder="예: React, Node, PostgreSQL, Vercel" />
+    </div>
+    <div class="field">
+      <label>목표 / 성공기준 <span class="hint">(MVP 범위 · 중요도 판단)</span></label>
+      <textarea id="goal" placeholder="예: 주니어가 리드 없이 가입~첫 티켓 생성까지 막힘없이 진행"></textarea>
+    </div>
+
+    <button id="run">분해 실행 →</button>
+  </section>
+
+  <section class="output-pane" id="output">
+    <p class="empty">왼쪽에 기획서 + 컨텍스트를 넣고 [분해 실행]을 누르세요.</p>
+  </section>
+</main>
+
+<script>
+/* =========================================================================
+ * [SCHEMA] 데이터 계약 — 모든 엔진의 출력은 이 형태 (DESIGN.md 참조)
+ * -------------------------------------------------------------------------
+ * @typedef {Object} ProjectContext           ★ 분해·우선순위 입력 항목
+ * @property {string} overview                개요 & 문제 (한 줄 정의·문제·타깃)
+ * @property {string} scope                   제약 & 범위 밖 (비기능·안 만드는 것)
+ * @property {string} deadline                마감일/일정 (긴급도)
+ * @property {string} team                    가용 인력/역할
+ * @property {string[]} stack                 기존/필수 기술스택
+ * @property {string} goal                    목표/성공기준 (MVP 범위)
+ * (참고) 티켓 분해 소스는 '핵심 기능(features)' 텍스트, 위 항목은 판단용 컨텍스트
+ *
+ * @typedef {Object} EngineResult
+ * @property {Ticket[]} tickets
+ * @property {{engine:string, generatedAt:string, context:ProjectContext}} meta
+ *
+ * @typedef {Object} Ticket
+ * @property {string}   id            고유 ID  (예: "T1")
+ * @property {string}   title
+ * @property {string}   summary
+ * @property {("frontend"|"backend"|"infra"|"design"|"planning")} role
+ * @property {("High"|"Med"|"Low")} priority   ★ v0.1 신규: 우선순위 분류
+ * @property {string}   priorityReason         ★ v0.1 신규: 그렇게 분류한 근거
+ * @property {string[]} techStack
+ * @property {string[]} dependsOn     선행 티켓 id
+ * @property {{steps:string[], deliverables:string[], pitfalls:string[]}} guide
+ * @property {HumanTouchPoint[]} humanTouch
+ *
+ * @typedef {Object} HumanTouchPoint
+ * @property {string} question   사람에게 물어야 할 것
+ * @property {string} why        왜 AI가 혼자 못 정하는지
+ * @property {string} askWho     PM|디자이너|시니어|고객 ...
+ * ===================================================================== */
+
+/* =========================================================================
+ * [ENGINE] 스왑 지점 — ENGINE 값만 바꾸면 규칙기반 ↔ LLM 교체
+ * ===================================================================== */
+const ENGINE = 'rule';  // 'rule' | 'groq'
+
+/**
+ * @param {string} specText
+ * @param {ProjectContext} context   ★ v0.1: 컨텍스트를 엔진에 함께 전달
+ * @returns {Promise<EngineResult>}
+ */
+async function runEngine(specText, context) {
+  if (ENGINE === 'groq') return groqEngine(specText, context);
+  return ruleEngine(specText, context);
+}
+
+/* --- 규칙기반 엔진 (기본) -------------------------------------------------
+ * v0.1: 컨텍스트 입력을 배선(wiring)한 최소 구현.
+ *  - techStack: 사용자가 준 '필수 스택'을 그대로 채운다 (없으면 빈 배열).
+ *  - priority : 의존관계 그래프 기반 휴리스틱 (선행 없는 티켓 = 먼저 착수 = High).
+ *               ※ 결정적·honest한 규칙. 실제 중요도 판단은 LLM 스왑 시 확장.
+ *  - role/guide: 여전히 v0 플레이스홀더 (규칙 미구현) — 과잉 주장 방지.
+ * ----------------------------------------------------------------------- */
+async function ruleEngine(specText, context) {
+  const blocks = specText.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean);
+  const total = blocks.length;
+
+  const tickets = blocks.map((block, i) => {
+    const dependsOn = i > 0 ? ['T' + i] : [];
+    const { priority, priorityReason } = derivePriority(i, total, dependsOn, context);
+    return {
+      id: 'T' + (i + 1),
+      title: block.split('\n')[0].slice(0, 40) || ('작업 ' + (i + 1)),
+      summary: block.slice(0, 80),
+      role: 'planning',                       // TODO: 규칙으로 역할 추론
+      priority,
+      priorityReason,
+      techStack: context.stack.slice(),       // ★ 사용자 지정 필수 스택을 채움
+      dependsOn,                              // TODO: 실제 의존관계 추론
+      guide: {
+        steps: ['(v0: 실행 순서 규칙 미구현)'],
+        deliverables: ['(v0: 산출물 규칙 미구현)'],
+        pitfalls: ['(v0: 함정 규칙 미구현)'],
+      },
+      humanTouch: [],                         // TODO: 소통 지점 규칙
+    };
+  });
+  return { tickets, meta: { engine: 'rule', generatedAt: new Date().toISOString(), context } };
+}
+
+/* 우선순위 휴리스틱 (v0.1, 결정적)
+ * 근거: 선행 의존이 없는 티켓은 '지금 바로 착수 가능한 블로커 해소 지점'이라
+ *       먼저 처리하는 게 전체 흐름을 푸는 데 유리하다(위상정렬 관점).
+ * - dependsOn 없음        → High (선행 없음, 먼저 착수 가능)
+ * - 마지막 티켓           → Low  (뒤쪽 마무리 작업)
+ * - 그 외                 → Med
+ * 마감일이 입력돼 있으면 "전체 긴급도↑"임을 근거 문구에 명시(전역 신호). */
+function derivePriority(i, total, dependsOn, context) {
+  const urgent = context.deadline ? ' · 마감일 지정됨(전체 긴급도↑)' : '';
+  if (dependsOn.length === 0) {
+    return { priority: 'High', priorityReason: '선행 의존 없음 → 먼저 착수 가능(블로커)' + urgent };
+  }
+  if (i === total - 1 && total > 1) {
+    return { priority: 'Low', priorityReason: '의존 체인의 말단 → 마무리 단계' + urgent };
+  }
+  return { priority: 'Med', priorityReason: '선행 티켓 완료 후 진행' + urgent };
+}
+
+/* --- Groq LLM 엔진 (비활성 — 나중에 스왑) -------------------------------
+ * 계약: ruleEngine과 동일한 EngineResult를 반환해야 함.
+ * context(마감일·인력·스택·목표)를 프롬프트에 넣으면 분해·우선순위 품질↑.
+ * ENGINE='groq'로 바꾸고 아래 구현을 채운 뒤 활성화.
+ * ----------------------------------------------------------------------- */
+async function groqEngine(specText, context) {
+  throw new Error('groqEngine 비활성: ENGINE 스왑 준비만 됨 (DESIGN.md §2)');
+  // const prompt = buildPrompt(specText, context);
+  // const res = await fetch('https://api.groq.com/...', { ... });
+  // return normalizeToEngineResult(await res.json());
+}
+
+/* =========================================================================
+ * [RENDER] EngineResult → DOM
+ * ===================================================================== */
+function render(result) {
+  const out = document.getElementById('output');
+  const summary = contextSummary(result.meta.context);
+  if (!result.tickets.length) {
+    out.innerHTML = summary + '<p class="empty">분해된 티켓이 없습니다.</p>';
+    return;
+  }
+  out.innerHTML = summary + result.tickets.map(ticketCard).join('');
+}
+
+/* 입력한 컨텍스트가 무엇으로 인식됐는지 상단에 요약 (누락은 경고색) */
+function contextSummary(ctx) {
+  const cell = (label, val) => {
+    const shown = val && val.length ? escapeHtml(Array.isArray(val) ? val.join(', ') : val)
+      : '<span class="miss">미입력</span>';
+    return `<b>${label}:</b> ${shown}`;
+  };
+  return `<div class="ctx-summary">
+    적용된 컨텍스트 —
+    ${cell('마감일', ctx.deadline)} · ${cell('인력', ctx.team)} ·
+    ${cell('필수 스택', ctx.stack)} · ${cell('목표', ctx.goal)}
+  </div>`;
+}
+
+function ticketCard(t) {
+  const deps = t.dependsOn.map(d => `<span class="tag dep">← ${d}</span>`).join(' ');
+  const stack = t.techStack.map(s => `<span class="tag">${escapeHtml(s)}</span>`).join(' ');
+  const list = arr => arr.map(x => `<li>${escapeHtml(x)}</li>`).join('');
+  const human = t.humanTouch.map(h => `
+    <div class="human">
+      <div class="q">❓ ${escapeHtml(h.question)}</div>
+      <div class="meta">이유: ${escapeHtml(h.why)} · 물어볼 대상: ${escapeHtml(h.askWho)}</div>
+    </div>`).join('');
+  return `
+    <div class="card">
+      <h3>${escapeHtml(t.id)} · ${escapeHtml(t.title)}</h3>
+      <div class="row">
+        <span class="tag prio ${escapeHtml(t.priority)}">${escapeHtml(t.priority)}</span>
+        <span class="tag role">${escapeHtml(t.role)}</span> ${stack} ${deps}
+      </div>
+      <div class="prio-why">우선순위 근거: ${escapeHtml(t.priorityReason)}</div>
+      <div style="color:var(--muted)">${escapeHtml(t.summary)}</div>
+      <div class="guide"><b>실행 순서</b><ul>${list(t.guide.steps)}</ul></div>
+      <div class="guide"><b>산출물</b><ul>${list(t.guide.deliverables)}</ul></div>
+      <div class="guide"><b>흔한 함정</b><ul>${list(t.guide.pitfalls)}</ul></div>
+      ${human || ''}
+    </div>`;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+/* =========================================================================
+ * [APP] 입력(기획서 + 컨텍스트) → runEngine → render
+ * ===================================================================== */
+function collectContext() {
+  const val = id => document.getElementById(id).value.trim();
+  const stackRaw = val('stack');
+  return {
+    overview: val('overview'),
+    scope: val('scope'),
+    deadline: val('deadline'),
+    team: val('team'),
+    stack: stackRaw ? stackRaw.split(/[,·\n]/).map(s => s.trim()).filter(Boolean) : [],
+    goal: val('goal'),
+  };
+}
+
+document.getElementById('run').addEventListener('click', async () => {
+  const btn = document.getElementById('run');
+  const spec = document.getElementById('features').value.trim();  // 티켓 소스 = 핵심 기능
+  if (!spec) return;
+  const context = collectContext();
+  btn.disabled = true; btn.textContent = '분해 중…';
+  try {
+    const result = await runEngine(spec, context);
+    render(result);
+  } catch (e) {
+    document.getElementById('output').innerHTML =
+      `<p class="empty">엔진 오류: ${escapeHtml(e.message)}</p>`;
+  } finally {
+    btn.disabled = false; btn.textContent = '분해 실행 →';
+  }
+});
+</script>
+</body>
+</html>
